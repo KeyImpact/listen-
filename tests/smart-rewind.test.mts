@@ -54,3 +54,19 @@ test('Nach Sleep-Timer: mindestens 30 s, auch bei kurzer Pause', () => {
 test('Nach Sleep-Timer: bei sehr langer Pause zählt die Staffel', () => {
   assert.equal(rueckspringenFuerPause({ ...ohneManuell, pauseSek: 8000, nachSchlafStopp: true }), 30);
 });
+
+// Kapitelgrenze beim Rücksprung
+import { rueckspruchZiel } from '../src/lib/smart-rewind-logik.ts';
+
+test('Rücksprung bleibt im Kapitel: am Kapitelanfang geht es nicht ins Kapitel davor', () => {
+  // Kapitel beginnt bei 100 s, Pause bei 102 s, Sprung 5 s -> bleibt bei 100 s
+  assert.equal(rueckspruchZiel({ jetztSek: 102, rueckSek: 5, kapitelStart: 100 }), 100);
+});
+
+test('Rücksprung innerhalb des Kapitels bleibt unverändert', () => {
+  assert.equal(rueckspruchZiel({ jetztSek: 300, rueckSek: 5, kapitelStart: 100 }), 295);
+});
+
+test('Ohne Kapitel (Start 0) wird nie unter 0 gesprungen', () => {
+  assert.equal(rueckspruchZiel({ jetztSek: 3, rueckSek: 10, kapitelStart: 0 }), 0);
+});

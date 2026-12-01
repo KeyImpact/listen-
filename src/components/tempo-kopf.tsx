@@ -16,7 +16,10 @@ export function TempoKopf() {
   return (
     <>
       <Pressable hitSlop={12} accessibilityLabel="Tempo einstellen" onPress={() => setOffen(true)}>
-        <Text style={{ color: f.akzent, fontSize: 15, fontWeight: '700' }}>{formatiereTempo(tempo)}</Text>
+        {/* Bei 1× (normales Tempo) weiß, bei jedem anderen Wert in der Akzentfarbe. */}
+        <Text style={{ color: Math.abs(tempo - 1) < 0.001 ? f.text : f.akzent, fontSize: 15, fontWeight: '700' }}>
+          {formatiereTempo(tempo)}
+        </Text>
       </Pressable>
       <TempoDialog sichtbar={offen} onSchliessen={() => setOffen(false)} />
     </>

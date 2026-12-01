@@ -39,3 +39,9 @@ export function rueckspringenFuerPause(opts: {
   const staffel = staffelRueckSek(opts.pauseSek);
   return opts.nachSchlafStopp ? Math.max(SCHLAF_RUECKSPRUNG_MIN_SEK, staffel) : staffel;
 }
+
+// Wohin nach einer Pause gesprungen wird. Nie weiter zurück als der Anfang des Kapitels,
+// in dem die Pause war. So landet man nach einer Pause am Kapitelanfang und nicht im Kapitel davor.
+export function rueckspruchZiel(opts: { jetztSek: number; rueckSek: number; kapitelStart: number }): number {
+  return Math.max(opts.kapitelStart, opts.jetztSek - opts.rueckSek, 0);
+}

@@ -209,3 +209,13 @@ export async function setzeEinstellung(db: SQLiteDatabase, schluessel: string, w
     wert,
   );
 }
+
+// Der Anfang des Kapitels, in dem eine Stelle liegt. null, wenn das Buch keine Kapitel hat.
+export async function holeKapitelStart(db: SQLiteDatabase, buchId: number, position: number): Promise<number | null> {
+  const zeile = await db.getFirstAsync<{ start_sek: number }>(
+    'SELECT start_sek FROM kapitel WHERE buch_id = ? AND start_sek <= ? ORDER BY start_sek DESC LIMIT 1',
+    buchId,
+    position,
+  );
+  return zeile ? zeile.start_sek : null;
+}

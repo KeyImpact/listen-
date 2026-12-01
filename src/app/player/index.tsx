@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 
 import { StartStoppKnopf } from '@/components/start-stopp-knopf';
 import { useStile, type Palette } from '@/lib/farben-kontext';
@@ -31,6 +31,52 @@ export default function PlayerScreen() {
   } = usePlayer();
   const [balkenBreite, setBalkenBreite] = useState(0);
   const [zeigeZeit, setZeigeZeit] = useState(false);
+  // Ziehen am Balken: Der Balken folgt dem Finger direkt. Erst beim Loslassen springt das Buch dorthin.
+  // Die Werte des laufenden Ziehens (Startpunkt des Fingers, Startstelle, letzte Stelle) liegen in einem Ref.
+  const ziehRef = useRef<{ x: number; y: number; start: number; letzter: number; bewegt: boolean } | null>(null);
+  // Nur für die Anzeige: die Stelle unter dem Finger (Anteil des Kapitels) während des Ziehens.
+  const [ziehAnteil, setZiehAnteil] = useState<number | null>(null);
+  // Nach dem Loslassen bleibt der Balken auf der neuen Stelle, bis die Wiedergabe dort angekommen ist.
+  const [sprungAnteil, setSprungAnteil] = useState<number | null>(null);
+  const aktuellerAnteil = fortschrittAnteil(Math.max(0, position - abschnitt.start), abschnitt.laenge);
+  // Ein Tipp bleibt ein Tipp: Erst bei deutlicher Bewegung nach links oder rechts übernimmt der Balken.
+  const ziehBeginn = (e: GestureResponderEvent) => {
+    ziehRef.current = {
+      x: e.nativeEvent.pageX,
+      y: e.nativeEvent.pageY,
+      start: aktuellerAnteil,
+      letzter: aktuellerAnteil,
+      bewegt: false,
+    };
+    return false;
+  };
+  const ziehEntscheidung = (e: GestureResponderEvent) => {
+    const z = ziehRef.current;
+    if (!z) return false;
+    const dx = e.nativeEvent.pageX - z.x;
+    const dy = e.nativeEvent.pageY - z.y;
+    return Math.abs(dx) > 2 && Math.abs(dx) > Math.abs(dy);
+  };
+  const ziehBewegung = (e: GestureResponderEvent) => {
+    const z = ziehRef.current;
+    if (!z || balkenBreite <= 0) return;
+    // Die Strecke, die der Finger seit dem Start zurückgelegt hat, wird in Anteile des Kapitels umgerechnet.
+    const dx = e.nativeEvent.pageX - z.x;
+    const neu = Math.min(1, Math.max(0, z.start + dx / balkenBreite));
+    z.letzter = neu;
+    z.bewegt = true;
+    setZiehAnteil(neu);
+  };
+  const ziehEnde = () => {
+    const z = ziehRef.current;
+    ziehRef.current = null;
+    setZiehAnteil(null);
+    if (z?.bewegt && abschnitt.laenge > 0) {
+      springeInAbschnitt(z.letzter);
+      setSprungAnteil(z.letzter);
+      setTimeout(() => setSprungAnteil(null), 1500);
+    }
+  };
   if (!buch) {
     return (
       <View style={styles.behaelter}>
@@ -45,6 +91,8 @@ export default function PlayerScreen() {
   // Zeit und Balken beziehen sich auf das aktuelle Kapitel, nicht auf das ganze Buch.
   const kapitelPosition = Math.max(0, position - abschnitt.start);
   const anteil = fortschrittAnteil(kapitelPosition, abschnitt.laenge);
+  // Beim Ziehen zeigen wir die Stelle unter dem Finger, sonst die aktuelle Position.
+  const anzeigeAnteil = ziehAnteil ?? sprungAnteil ?? anteil;
 
   // Fortschritt des ganzen Buches, in Prozent. Nur zur Anzeige.
   const gesamtProzent = Math.round(fortschrittAnteil(position, dauer) * 100);
@@ -106,20 +154,37 @@ export default function PlayerScreen() {
 
       {/* Zeiten links und rechts neben dem Balken, wie bei der Fortschrittsleiste oben. */}
       <View style={styles.zeitstrahl}>
-        <Text style={styles.zeit}>{formatiereZeit(kapitelPosition)}</Text>
-        <Pressable
+        <Text style={styles.zeit}>{formatiereZeit(anzeigeAnteil * abschnitt.laenge)}</Text>
+        {/* Außen: der Bereich, der auf Ziehen reagiert. Innen: der Tipp-Bereich mit der Position. */}
+        <View
           style={styles.balkenBereich}
           onLayout={(e) => setBalkenBreite(e.nativeEvent.layout.width)}
-          onPress={(e) => {
-            if (balkenBreite > 0 && abschnitt.laenge > 0) {
-              springeInAbschnitt(fortschrittAnteil(e.nativeEvent.locationX, balkenBreite));
-            }
-          }}
+          onStartShouldSetResponderCapture={ziehBeginn}
+          onMoveShouldSetResponderCapture={ziehEntscheidung}
+          onResponderMove={ziehBewegung}
+          onResponderRelease={ziehEnde}
+          onResponderTerminate={ziehEnde}
         >
-          <View style={[styles.spur, { height: balkenDicke, borderRadius: balkenDicke / 2 }]}>
-            <View style={[styles.fuellung, { width: `${anteil * 100}%` }]} />
-          </View>
-        </Pressable>
+          <Pressable
+            style={styles.balkenTreffer}
+            onPress={(e) => {
+              if (balkenBreite > 0 && abschnitt.laenge > 0) {
+                springeInAbschnitt(fortschrittAnteil(e.nativeEvent.locationX, balkenBreite));
+              }
+            }}
+          >
+            {/* Der Behälter hat genau die Höhe der Spur. Der Punkt in der Mitte liegt so auf der Spur. */}
+            <View>
+              <View style={[styles.spur, { height: balkenDicke, borderRadius: balkenDicke / 2 }]}>
+                <View style={[styles.fuellung, { width: `${anzeigeAnteil * 100}%` }]} />
+              </View>
+              {/* Der Punkt zeigt beim Ziehen, wo man gerade ist. */}
+              {ziehAnteil !== null ? (
+                <View style={[styles.ziehPunkt, { left: `${ziehAnteil * 100}%` }]} />
+              ) : null}
+            </View>
+          </Pressable>
+        </View>
         <Text style={styles.zeit}>{formatiereZeit(abschnitt.laenge)}</Text>
       </View>
 
@@ -246,6 +311,8 @@ function gibStile(f: Palette) {
     },
     balkenBereich: {
       flex: 1,
+    },
+    balkenTreffer: {
       paddingVertical: 8,
     },
     spur: {
@@ -257,6 +324,19 @@ function gibStile(f: Palette) {
     fuellung: {
       height: '100%',
       backgroundColor: f.akzent,
+    },
+    // Der Punkt beim Ziehen. Die Position (left) kommt von außen, hier die Mitte auf der Spur.
+    ziehPunkt: {
+      position: 'absolute',
+      top: '50%',
+      marginTop: -8,
+      marginLeft: -8,
+      width: 16,
+      height: 16,
+      borderRadius: 8,
+      backgroundColor: f.akzent,
+      borderWidth: 2,
+      borderColor: f.text,
     },
     zeit: {
       color: f.textDezent,

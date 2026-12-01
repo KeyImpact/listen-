@@ -3,8 +3,8 @@
 import { openDatabaseSync, type SQLiteDatabase } from 'expo-sqlite';
 import TrackPlayer, { Event, State } from 'react-native-track-player';
 
-import { holeEinstellung, setzeEinstellung } from '@/lib/datenbank';
-import { rueckspringenFuerPause } from '@/lib/smart-rewind-logik';
+import { holeEinstellung, holeKapitelStart, holeLetzterStand, setzeEinstellung } from '@/lib/datenbank';
+import { rueckspringenFuerPause, rueckspruchZiel } from '@/lib/smart-rewind-logik';
 
 // Schlüssel in der Einstellungstabelle: der Stand der letzten Pause und das Merkzeichen „Sleep-Timer hat gestoppt“.
 export const PAUSE_MERKER = 'pause_merker';
@@ -25,10 +25,13 @@ async function merkePause(): Promise<void> {
   const fortschritt = await TrackPlayer.getProgress();
   const schlaf = (await holeEinstellung(db, SCHLAF_STOPP_FLAG)) === '1';
   if (schlaf) await setzeEinstellung(db, SCHLAF_STOPP_FLAG, '');
+  // Der Anfang des Kapitels, in dem die Pause liegt. Der Rücksprung darf nicht davor hinaus.
+  const letzter = await holeLetzterStand(db);
+  const kapitelStart = letzter ? await holeKapitelStart(db, letzter.buch.id, fortschritt.position) : null;
   await setzeEinstellung(
     db,
     PAUSE_MERKER,
-    JSON.stringify({ zeit: Date.now(), position: fortschritt.position, schlaf }),
+    JSON.stringify({ zeit: Date.now(), position: fortschritt.position, schlaf, kapitelStart }),
   );
 }
 
@@ -39,7 +42,7 @@ async function rueckspringenBeimStart(): Promise<void> {
   if (!roh) return;
   // Die Pause ist damit verbraucht. Ein zweiter Start springt nicht noch einmal.
   await setzeEinstellung(db, PAUSE_MERKER, '');
-  const merker = JSON.parse(roh) as { zeit: number; position: number; schlaf: boolean };
+  const merker = JSON.parse(roh) as { zeit: number; position: number; schlaf: boolean; kapitelStart: number | null };
   const fortschritt = await TrackPlayer.getProgress();
   const rueck = rueckspringenFuerPause({
     pauseSek: (Date.now() - merker.zeit) / 1000,
@@ -47,7 +50,11 @@ async function rueckspringenBeimStart(): Promise<void> {
     jetztPosition: fortschritt.position,
     nachSchlafStopp: merker.schlaf,
   });
-  if (rueck > 0) await TrackPlayer.seekTo(Math.max(0, fortschritt.position - rueck));
+  if (rueck > 0) {
+    await TrackPlayer.seekTo(
+      rueckspruchZiel({ jetztSek: fortschritt.position, rueckSek: rueck, kapitelStart: merker.kapitelStart ?? 0 }),
+    );
+  }
 }
 
 // Startet die Wiedergabe. Zuerst wird ggf. zurückgesprungen, erst dann läuft der Ton.

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Stack } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
@@ -6,12 +7,17 @@ import { PlayerKopf } from '@/components/player-kopf';
 import { useCoverFarben } from '@/lib/cover-thema';
 import { EinstellungenOrtKontext } from '@/lib/einstellungen-ort-kontext';
 import { useFarben } from '@/lib/farben-kontext';
+import { merkePlayerOffen } from '@/lib/start-sprung';
 import { usePlayer } from '@/lib/player-kontext';
 
 // Der gemeinsame Rahmen des Players: Hintergrund und Kopfleiste stehen fest.
 // Darunter wechseln nur die Seiten (Player, Einstellungen, Unterseiten). Die Kopfleiste bleibt also stehen.
 export default function PlayerRahmen() {
   const f = useFarben();
+  // Sobald der Player offen war, springt die Bibliothek im selben App-Start nicht noch einmal dorthin.
+  useEffect(() => {
+    merkePlayerOffen();
+  }, []);
   const { buch, hintergrund } = usePlayer();
   const coverUri = buch?.cover_pfad ?? null;
   const farben = useCoverFarben(hintergrund === 'off' ? null : coverUri);

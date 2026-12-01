@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -11,6 +11,7 @@ import { holeAlleFortschritte, holeBuecher, holeEinstellung, setzeEinstellung, t
 import { ordnerEinlesen } from '@/lib/einlesen';
 import { waehleOrdner } from '@/lib/ordner';
 import { useFarben } from '@/lib/farben-kontext';
+import { merkePlayerOffen, sollBeimStartSpringen } from '@/lib/start-sprung';
 import { usePlayer } from '@/lib/player-kontext';
 import { fortschrittAnteil } from '@/lib/player-logik';
 
@@ -23,6 +24,12 @@ export default function BibliothekScreen() {
   const { oeffneBuch, buch: laufendesBuch } = usePlayer();
   const f = useFarben();
   const router = useRouter();
+
+  // Beim App-Start: Ist das zuletzt gehörte Buch geladen, öffnen wir einmal direkt den Player.
+  useEffect(() => {
+    if (!laufendesBuch || !sollBeimStartSpringen()) return;
+    router.push('/player');
+  }, [laufendesBuch, router]);
   const [buecher, setBuecher] = useState<BuchZeile[]>([]);
   // Gemerkte Stelle je Buch, für die Fortschrittsbalken.
   const [fortschritte, setFortschritte] = useState<Record<number, number>>({});
@@ -189,6 +196,8 @@ export default function BibliothekScreen() {
             anteil={fortschrittAnteil(fortschritte[item.id] ?? 0, item.dauer_sek ?? 0)}
             onPress={() => {
               // Tippen startet das Buch und öffnet den Player.
+              // Ein Buch aus der Liste öffnen wir selbst. Der automatische Sprung beim Start ist dann nicht mehr nötig.
+              merkePlayerOffen();
               oeffneBuch(item).then(() => router.push('/player'));
             }}
           />
