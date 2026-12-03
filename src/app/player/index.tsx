@@ -36,18 +36,19 @@ export default function PlayerScreen() {
   const ziehRef = useRef<{ x: number; y: number; start: number; letzter: number; bewegt: boolean } | null>(null);
   // Nur für die Anzeige: die Stelle unter dem Finger (Anteil des Kapitels) während des Ziehens.
   const [ziehAnteil, setZiehAnteil] = useState<number | null>(null);
-  // Nach dem Loslassen bleibt der Balken auf der neuen Stelle, bis die Wiedergabe dort angekommen ist.
-  const [sprungAnteil, setSprungAnteil] = useState<number | null>(null);
   const aktuellerAnteil = fortschrittAnteil(Math.max(0, position - abschnitt.start), abschnitt.laenge);
-  // Ein Tipp bleibt ein Tipp: Erst bei deutlicher Bewegung nach links oder rechts übernimmt der Balken.
+  // Schon beim Drücken springt die Anzeige zur Stelle unter dem Finger. Die Wiedergabe läuft weiter,
+  // gesprungen wird erst beim Loslassen. Ein Tipp bleibt ein Tipp: Erst bei deutlicher Bewegung nach links oder rechts übernimmt der Balken das Ziehen.
   const ziehBeginn = (e: GestureResponderEvent) => {
+    const punkt = balkenBreite > 0 ? fortschrittAnteil(e.nativeEvent.locationX, balkenBreite) : aktuellerAnteil;
     ziehRef.current = {
       x: e.nativeEvent.pageX,
       y: e.nativeEvent.pageY,
-      start: aktuellerAnteil,
-      letzter: aktuellerAnteil,
+      start: punkt,
+      letzter: punkt,
       bewegt: false,
     };
+    setZiehAnteil(punkt);
     return false;
   };
   const ziehEntscheidung = (e: GestureResponderEvent) => {
@@ -67,15 +68,18 @@ export default function PlayerScreen() {
     z.bewegt = true;
     setZiehAnteil(neu);
   };
-  const ziehEnde = () => {
+  // Wird beim Loslassen und beim Abbrechen aufgerufen. Beim zweiten Aufruf ist das Ref schon leer.
+  // Gezogen oder kurz getippt: dann springen wir. Bei senkrechtem Wischen (Scrollen) passiert nichts.
+  // Tippen und Ziehen laufen so über einen einzigen Weg, ohne Lücke zwischen Vorschau und Sprung.
+  const ziehEnde = (e: GestureResponderEvent) => {
     const z = ziehRef.current;
     ziehRef.current = null;
     setZiehAnteil(null);
-    if (z?.bewegt && abschnitt.laenge > 0) {
-      springeInAbschnitt(z.letzter);
-      setSprungAnteil(z.letzter);
-      setTimeout(() => setSprungAnteil(null), 1500);
-    }
+    if (!z || abschnitt.laenge <= 0) return;
+    const kurzerTipp =
+      Math.abs(e.nativeEvent.pageX - z.x) < 10 && Math.abs(e.nativeEvent.pageY - z.y) < 10;
+    if (!z.bewegt && !kurzerTipp) return;
+    springeInAbschnitt(z.letzter);
   };
   if (!buch) {
     return (
@@ -91,8 +95,8 @@ export default function PlayerScreen() {
   // Zeit und Balken beziehen sich auf das aktuelle Kapitel, nicht auf das ganze Buch.
   const kapitelPosition = Math.max(0, position - abschnitt.start);
   const anteil = fortschrittAnteil(kapitelPosition, abschnitt.laenge);
-  // Beim Ziehen zeigen wir die Stelle unter dem Finger, sonst die aktuelle Position.
-  const anzeigeAnteil = ziehAnteil ?? sprungAnteil ?? anteil;
+  // Beim Ziehen zeigen wir die Stelle unter dem Finger, sonst die aktuelle Position (bei einem Sprung schon das Ziel).
+  const anzeigeAnteil = ziehAnteil ?? anteil;
 
   // Fortschritt des ganzen Buches, in Prozent. Nur zur Anzeige.
   const gesamtProzent = Math.round(fortschrittAnteil(position, dauer) * 100);
@@ -164,15 +168,10 @@ export default function PlayerScreen() {
           onResponderMove={ziehBewegung}
           onResponderRelease={ziehEnde}
           onResponderTerminate={ziehEnde}
+          onTouchEnd={ziehEnde}
+          onTouchCancel={ziehEnde}
         >
-          <Pressable
-            style={styles.balkenTreffer}
-            onPress={(e) => {
-              if (balkenBreite > 0 && abschnitt.laenge > 0) {
-                springeInAbschnitt(fortschrittAnteil(e.nativeEvent.locationX, balkenBreite));
-              }
-            }}
-          >
+          <Pressable style={styles.balkenTreffer}>
             {/* Der Behälter hat genau die Höhe der Spur. Der Punkt in der Mitte liegt so auf der Spur. */}
             <View>
               <View style={[styles.spur, { height: balkenDicke, borderRadius: balkenDicke / 2 }]}>

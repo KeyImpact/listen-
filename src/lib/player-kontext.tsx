@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
-import TrackPlayer, { Capability, Event, State } from 'react-native-track-player';
+import TrackPlayer, { AppKilledPlaybackBehavior, Capability, Event, State } from 'react-native-track-player';
 import { useSQLiteContext } from 'expo-sqlite';
 
 import {
@@ -76,6 +76,7 @@ export interface OeffneOptionen {
 // Der Player gehört der ganzen App: Mini-Player, Bibliothek und Player-Bildschirm sehen dieselbe Wiedergabe.
 interface PlayerWert {
   buch: BuchZeile | null;
+  startFertig: boolean; // true, sobald der App-Start das zuletzt gehörte Buch geprüft und ggf. geladen hat
   abschnitt: Abschnitt;
   position: number; // Position im ganzen Buch, in Sekunden (bei einem Sprung schon das Ziel)
   dauer: number; // Länge des ganzen Buches, in Sekunden
@@ -141,6 +142,9 @@ function optionenFuer(vor: number, zurueck: number) {
     forwardJumpInterval: vor,
     backwardJumpInterval: zurueck,
     progressUpdateEventInterval: 0.5,
+    // Wischt man die App aus dem Multitasking weg, stoppt der Ton und die Benachrichtigung verschwindet.
+    // Ohne diese Zeile spielt Android das Buch im Hintergrund weiter (Standard: continue-playback).
+    android: { appKilledPlaybackBehavior: AppKilledPlaybackBehavior.StopPlaybackAndRemoveNotification },
   };
 }
 
@@ -232,6 +236,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // Startstelle, die nach dem Laden des Buches gesetzt wird.
   const ausstehend = useRef<{ position: number; pausiert: boolean } | null>(null);
   const gestartet = useRef(false);
+  // Wird true, wenn der Start-Check durch ist. Die Bibliothek wartet so, statt sich kurz zu zeigen.
+  const [startFertig, setStartFertig] = useState(false);
 
   useEffect(() => {
     aktuelles.current.position = effektivPosition;
@@ -346,13 +352,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
       const gemerkt = await holeFortschritt(db, neu.id);
       const kap = await holeKapitel(db, neu.id);
-      await sicherEingerichtet();
 
-      // Die Anzeige zeigt sofort die Startstelle, auch während das Buch noch lädt.
+      // Die Anzeige zeigt sofort die Startstelle. Wichtig: Das passiert VOR dem Einrichten des nativen Players,
+      // sonst wartet der Bildschirm auf den Player, obwohl die Daten schon da sind.
       const start = optionen.position ?? gemerkt?.position ?? 0;
       setSprungZiel(start);
       setKapitel(kap);
       setBuch(neu);
+      await sicherEingerichtet();
+
       // Standard: Das Buch steht an der Stelle und wartet auf Play. Nur wer ausdrücklich will, startet direkt.
       const pausiert = optionen.pausiert ?? true;
       ausstehend.current = { position: start, pausiert };
@@ -409,6 +417,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
       } catch {
         // Ohne gemerkten Stand bleibt die App leer. Die Bibliothek funktioniert trotzdem.
+      } finally {
+        setStartFertig(true);
       }
     })();
   }, [db, oeffneBuch]);
@@ -683,6 +693,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const wert = useMemo<PlayerWert>(
     () => ({
       buch,
+      startFertig,
       abschnitt,
       position: effektivPosition,
       dauer: gesamtDauer,
@@ -713,7 +724,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       setzeSchlaf,
       verlaengereSchlaf,
     }),
-    [buch, abschnitt, effektivPosition, gesamtDauer, spielt, ladeSpielen, tempo, oeffneBuch, umschalten, spulen, springeInAbschnitt, springeZu, kapitelSprung, tempoSetzen, spulzeiten, setzeSpulzeit, aussenAktiv, setzeAussenAktiv, aussenSek, setzeAussenSek, balkenWahl, setzeBalkenDicke, schlaf, kapitel, setzeSchlaf, verlaengereSchlaf, hintergrund, setzeHintergrund, abdunkel, setzeAbdunkel],
+    [buch, startFertig, abschnitt, effektivPosition, gesamtDauer, spielt, ladeSpielen, tempo, oeffneBuch, umschalten, spulen, springeInAbschnitt, springeZu, kapitelSprung, tempoSetzen, spulzeiten, setzeSpulzeit, aussenAktiv, setzeAussenAktiv, aussenSek, setzeAussenSek, balkenWahl, setzeBalkenDicke, schlaf, kapitel, setzeSchlaf, verlaengereSchlaf, hintergrund, setzeHintergrund, abdunkel, setzeAbdunkel],
   );
 
   return <PlayerKontext.Provider value={wert}>{children}</PlayerKontext.Provider>;

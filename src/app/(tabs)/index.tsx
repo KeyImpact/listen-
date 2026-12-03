@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -21,15 +21,12 @@ const ORDNER_SCHLUESSEL = 'ordner_uri';
 // Die Suche ist standardmäßig eingeklappt. Geöffnet wird sie über den Knopf „Suche“ oben rechts.
 export default function BibliothekScreen() {
   const db = useSQLiteContext();
-  const { oeffneBuch, buch: laufendesBuch } = usePlayer();
+  const { oeffneBuch, buch: laufendesBuch, startFertig } = usePlayer();
   const f = useFarben();
   const router = useRouter();
 
-  // Beim App-Start: Ist das zuletzt gehörte Buch geladen, öffnen wir einmal direkt den Player.
-  useEffect(() => {
-    if (!laufendesBuch || !sollBeimStartSpringen()) return;
-    router.push('/player');
-  }, [laufendesBuch, router]);
+  // Der Sprung zum Player beim App-Start steht jetzt im Tab-Rahmen (src/app/(tabs)/_layout.tsx).
+  // Dort ist er auch dann aktiv, wenn diese Bibliothek noch gar nicht gezeigt wird.
   const [buecher, setBuecher] = useState<BuchZeile[]>([]);
   // Gemerkte Stelle je Buch, für die Fortschrittsbalken.
   const [fortschritte, setFortschritte] = useState<Record<number, number>>({});
@@ -161,6 +158,13 @@ export default function BibliothekScreen() {
     () => sortiereBuecher(filtereBuecher(buecher, suche), sortierung),
     [buecher, suche, sortierung],
   );
+
+  // Solange der App-Start läuft oder das zuletzt gehörte Buch gleich geöffnet wird, zeigen wir keine Liste.
+  // So sieht man nicht kurz die Bibliothek, bevor der Player kommt. Die Effekte oben laufen trotzdem.
+  const startLaeuft = sollBeimStartSpringen() && (!startFertig || !!laufendesBuch);
+  if (startLaeuft) {
+    return <View style={[styles.behaelter, { backgroundColor: f.hintergrund }]} />;
+  }
 
   return (
     <View style={styles.behaelter}>

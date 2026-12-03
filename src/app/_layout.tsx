@@ -7,6 +7,7 @@ import { schemaAnlegen } from '@/lib/datenbank';
 import { FarbenProvider } from '@/lib/farben-kontext';
 import { PlayerProvider } from '@/lib/player-kontext';
 
+
 // Die Wurzel der App: Stellt Datenbank, Farben und Player bereit und legt die Bildschirme fest.
 export default function RootLayout() {
   return (
@@ -22,7 +23,15 @@ export default function RootLayout() {
           >
             <Stack.Screen name="(tabs)" />
             {/* Der Player öffnet sich als Fenster von unten. Kopfleiste und Hintergrund kommen aus src/app/player/_layout.tsx. */}
-            <Stack.Screen name="player" options={{ presentation: 'modal', headerShown: false }} />
+            {/* Beim App-Start (Parameter ohneAnimation) erscheint der Player ohne Einblend-Animation. */}
+            <Stack.Screen
+              name="player"
+              options={({ route }) => ({
+                presentation: 'modal',
+                headerShown: false,
+                animation: (route.params as { ohneAnimation?: string } | undefined)?.ohneAnimation ? 'none' : 'default',
+              })}
+            />
             {/* Die Adresse aus der Benachrichtigung landet hier und leitet zum Player weiter. Keine Fenster-Darstellung. */}
             <Stack.Screen name="+not-found" options={{ presentation: 'card', headerShown: false }} />
             {/* Die Kapitelliste öffnet sich aus dem Player als Fenster von unten. */}
