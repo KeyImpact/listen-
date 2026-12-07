@@ -9,6 +9,8 @@ import { rueckspringenFuerPause, rueckspruchZiel } from '@/lib/smart-rewind-logi
 // Schlüssel in der Einstellungstabelle: der Stand der letzten Pause und das Merkzeichen „Sleep-Timer hat gestoppt“.
 export const PAUSE_MERKER = 'pause_merker';
 export const SCHLAF_STOPP_FLAG = 'schlaf_stopp';
+// Sprungweite für die AirPods: Doppelklick springt vor, Dreifachklick zurück.
+export const AIRPODS_SPRUNG_SEK = 10;
 
 let datenbank: SQLiteDatabase | null = null;
 function holeDatenbank(): SQLiteDatabase {
@@ -68,12 +70,24 @@ export async function startenMitRueckspruung(): Promise<void> {
   await TrackPlayer.play();
 }
 
+// Umschalten aus dem Hintergrund-Dienst (Play/Pause-Taste der Kopfhörer).
+async function umschaltenAusDienst(): Promise<void> {
+  const { state } = await TrackPlayer.getPlaybackState();
+  if (state === State.Playing) await TrackPlayer.pause();
+  else await startenMitRueckspruung();
+}
+
 export async function wiedergabeDienst(): Promise<void> {
   TrackPlayer.addEventListener(Event.RemotePlay, () => {
     void startenMitRueckspruung();
   });
   TrackPlayer.addEventListener(Event.RemotePause, () => {
     void TrackPlayer.pause();
+  });
+  // Der Einzelklick auf die AirPods (und die Play/Pause-Taste) schickt „Play/Pause“. Der Dienst gibt nur das Ereignis weiter,
+  // also schalten wir selbst um: läuft das Buch, pausieren wir, sonst starten wir.
+  TrackPlayer.addEventListener(Event.RemotePlayPause, () => {
+    void umschaltenAusDienst();
   });
   TrackPlayer.addEventListener(Event.RemoteStop, () => {
     void TrackPlayer.pause();
@@ -87,6 +101,13 @@ export async function wiedergabeDienst(): Promise<void> {
   });
   TrackPlayer.addEventListener(Event.RemoteJumpBackward, (e) => {
     void TrackPlayer.seekBy(-e.interval);
+  });
+  // AirPods: Doppelklick sendet „nächster Titel“, Dreifachklick „vorheriger Titel“. Bei einem Buch heißt das 10 s vor bzw. zurück.
+  TrackPlayer.addEventListener(Event.RemoteNext, () => {
+    void TrackPlayer.seekBy(AIRPODS_SPRUNG_SEK);
+  });
+  TrackPlayer.addEventListener(Event.RemotePrevious, () => {
+    void TrackPlayer.seekBy(-AIRPODS_SPRUNG_SEK);
   });
   // Smart Rewind: Jede Pause wird gemerkt, und beim Weiterspielen springen wir ggf. zurück.
   TrackPlayer.addEventListener(Event.PlaybackState, (e) => {

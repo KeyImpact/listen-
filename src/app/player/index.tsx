@@ -28,9 +28,10 @@ export default function PlayerScreen() {
     aussenAktiv,
     aussenSek,
     balkenDicke,
+    gesamtZeit: zeigeZeit,
+    setzeGesamtZeit,
   } = usePlayer();
   const [balkenBreite, setBalkenBreite] = useState(0);
-  const [zeigeZeit, setZeigeZeit] = useState(false);
   // Ziehen am Balken: Der Balken folgt dem Finger direkt. Erst beim Loslassen springt das Buch dorthin.
   // Die Werte des laufenden Ziehens (Startpunkt des Fingers, Startstelle, letzte Stelle) liegen in einem Ref.
   const ziehRef = useRef<{ x: number; y: number; start: number; letzter: number; bewegt: boolean } | null>(null);
@@ -104,7 +105,7 @@ export default function PlayerScreen() {
   return (
     <View style={styles.behaelter}>
       {/* Ein Tipp auf die Leiste oder die Zahl wechselt zwischen Prozent und Zeit. */}
-      <Pressable style={styles.gesamt} onPress={() => setZeigeZeit(!zeigeZeit)}>
+      <Pressable style={styles.gesamt} onPress={() => setzeGesamtZeit(!zeigeZeit)}>
         {zeigeZeit ? <Text style={styles.gesamtZeit}>{formatiereZeit(position)}</Text> : null}
         <View style={styles.gesamtSpur}>
           <View style={[styles.gesamtFuellung, { width: `${gesamtProzent}%` }]} />

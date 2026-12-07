@@ -24,6 +24,7 @@ import {
   spulePosition,
   STANDARD_SPRUNG_SEK,
 } from '@/lib/player-logik';
+import { ladeGespeicherteFarben } from '@/lib/cover-thema';
 import { ausblendLautstaerke, kapitelEndeFuer, verlaengern } from '@/lib/schlaf-logik';
 import { SCHLAF_STOPP_FLAG, startenMitRueckspruung } from '@/lib/wiedergabe-dienst';
 import {
@@ -56,6 +57,8 @@ const EINSTELLUNG_AUSSEN_SEK: Record<SpulRichtung, string> = {
 const EINSTELLUNG_AUSSEN_AKTIV = 'knopf_aussen_aktiv';
 const STANDARD_AUSSEN_SEK = 30;
 const EINSTELLUNG_BALKEN = 'balken_dicke';
+// Oben im Player: Anzeige des ganzen Buches als Prozent (aus) oder als Zeit (an).
+const EINSTELLUNG_GESAMT_ZEIT = 'gesamt_zeit';
 
 // Der Abschnitt ist das aktuelle Kapitel. Hat das Buch keine Kapitel, ist es das ganze Buch.
 // Der Zeitstrahl und das Antippen beziehen sich auf den Abschnitt.
@@ -101,6 +104,8 @@ interface PlayerWert {
   balkenWahl: string;
   balkenDicke: number;
   setzeBalkenDicke: (schluessel: string) => void;
+  gesamtZeit: boolean; // Oben: true = Zeit, false = Prozent. Bleibt beim nächsten Start erhalten.
+  setzeGesamtZeit: (an: boolean) => void;
   // Hintergrund des Players: Modus (Standard, unscharf, Farbverlauf) und Abdunkelung (Anteil 0 bis 1).
   hintergrund: HintergrundModus;
   setzeHintergrund: (modus: HintergrundModus) => void;
@@ -192,6 +197,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     vor: STANDARD_AUSSEN_SEK,
   });
   const [balkenWahl, setBalkenWahl] = useState<string>(STANDARD_BALKEN);
+  const [gesamtZeit, setGesamtZeit] = useState(false);
   const [hintergrund, setHintergrund] = useState<HintergrundModus>(HINTERGRUND_STANDARD);
   const [abdunkel, setAbdunkel] = useState(ABDUNKEL_STANDARD);
 
@@ -352,6 +358,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
       const gemerkt = await holeFortschritt(db, neu.id);
       const kap = await holeKapitel(db, neu.id);
+      // Die gespeicherten Cover-Farben vorab laden, damit der Verlauf beim Öffnen gleich stimmt.
+      if (neu.cover_pfad) await ladeGespeicherteFarben(db, neu.cover_pfad);
 
       // Die Anzeige zeigt sofort die Startstelle. Wichtig: Das passiert VOR dem Einrichten des nativen Players,
       // sonst wartet der Bildschirm auf den Player, obwohl die Daten schon da sind.
@@ -404,6 +412,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         });
         const balken = await holeEinstellung(db, EINSTELLUNG_BALKEN);
         if (balken) setBalkenWahl(balken);
+        setGesamtZeit((await holeEinstellung(db, EINSTELLUNG_GESAMT_ZEIT)) === '1');
         // Hintergrund des Players. Nur bekannte Werte übernehmen, sonst gilt der Standard.
         const gespeicherterModus = await holeEinstellung(db, EINSTELLUNG_HINTERGRUND);
         if (gespeicherterModus === 'off' || gespeicherterModus === 'blur' || gespeicherterModus === 'gradient') {
@@ -505,6 +514,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     (wert: number) => {
       setAbdunkel(wert);
       void setzeEinstellung(db, EINSTELLUNG_ABDUNKEL, String(wert)).catch(() => {});
+    },
+    [db],
+  );
+
+  const setzeGesamtZeit = useCallback(
+    (an: boolean) => {
+      setGesamtZeit(an);
+      void setzeEinstellung(db, EINSTELLUNG_GESAMT_ZEIT, an ? '1' : '0').catch(() => {});
     },
     [db],
   );
@@ -715,6 +732,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       balkenWahl,
       balkenDicke: balkenDickeFuer(balkenWahl),
       setzeBalkenDicke,
+      gesamtZeit,
+      setzeGesamtZeit,
       schlaf,
       hintergrund,
       setzeHintergrund,
@@ -724,7 +743,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       setzeSchlaf,
       verlaengereSchlaf,
     }),
-    [buch, startFertig, abschnitt, effektivPosition, gesamtDauer, spielt, ladeSpielen, tempo, oeffneBuch, umschalten, spulen, springeInAbschnitt, springeZu, kapitelSprung, tempoSetzen, spulzeiten, setzeSpulzeit, aussenAktiv, setzeAussenAktiv, aussenSek, setzeAussenSek, balkenWahl, setzeBalkenDicke, schlaf, kapitel, setzeSchlaf, verlaengereSchlaf, hintergrund, setzeHintergrund, abdunkel, setzeAbdunkel],
+    [buch, startFertig, abschnitt, effektivPosition, gesamtDauer, spielt, ladeSpielen, tempo, oeffneBuch, umschalten, spulen, springeInAbschnitt, springeZu, kapitelSprung, tempoSetzen, spulzeiten, setzeSpulzeit, aussenAktiv, setzeAussenAktiv, aussenSek, setzeAussenSek, balkenWahl, setzeBalkenDicke, gesamtZeit, setzeGesamtZeit, schlaf, kapitel, setzeSchlaf, verlaengereSchlaf, hintergrund, setzeHintergrund, abdunkel, setzeAbdunkel],
   );
 
   return <PlayerKontext.Provider value={wert}>{children}</PlayerKontext.Provider>;
